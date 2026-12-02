@@ -97,3 +97,8 @@ details.nt summary { font-weight: 600; cursor: pointer; }
 details.nt p { margin: 8px 0 0; color: #3a3a3c; }
 .foot { margin: 28px 16px 0; color: var(--mute); font-size: 12px; text-align: center; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.cotag { display: inline-block; padding: 0 7px; border-radius: 6px; background: #e8f0fb; color: #24548f; font-size: 11px; font-weight: 800; letter-spacing: .04em; }
+.cotag.rm { background: #fdecea; color: #b3362b; }
+.inc .amt { margin-left: auto; padding-left: 8px; font-weight: 700; font-size: 14px; white-space: nowrap; }
+.inc .amt.minus { color: var(--ok); }
+

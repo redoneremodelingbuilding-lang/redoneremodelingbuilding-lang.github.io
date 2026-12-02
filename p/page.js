@@ -13,6 +13,8 @@ const fmtDay = (d) => { if (!d) return ''; const x = /^\d{4}-\d{2}-\d{2}$/.test(
 const fmtAt = (d) => new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 const TOKEN = decodeURIComponent((location.hash || '').replace(/^#(t=)?/, '')).trim();
 const STEPS = ['Proposal', 'Contract', 'Initials', 'Sign', 'Done'];
+const isCo = () => P?.snap?.type === 'co'; // a change order: review, sign, done
+const steps = () => (isCo() ? ['Review', 'Sign', 'Done'] : STEPS);
 const st = { step: 0, add: {}, ini: {}, iniImg: null, age65: null, arb: false, name: '', consent: false, busy: false, err: '' };
 let P = null; // what the cloud sent: { state, snap, signed }
 
@@ -53,7 +55,7 @@ function header() {
   const s = P?.snap?.sales || P?.sales || {}, ph = digits(s.phone || P?.snap?.company?.phone);
   $('#call').innerHTML = ph ? `<a href="tel:${esc(ph)}" aria-label="Call ${esc(s.name || 'Redone')}">Call</a><a href="sms:${esc(ph)}" aria-label="Text ${esc(s.name || 'Redone')}">Text</a>` : '';
   const pr = $('#prog'); pr.hidden = P?.state !== 'open';
-  pr.innerHTML = STEPS.map((x, i) => `<i class="${i <= st.step ? 'on' : ''}" title="${x}"></i>`).join('');
+  pr.innerHTML = steps().map((x, i) => `<i class="${i <= st.step ? 'on' : ''}" title="${x}"></i>`).join('');
 }
 function proposal() {
   const s = S(), m = money(), ro = P.state !== 'open';
@@ -111,7 +113,36 @@ function sign() {
     <button class="cta" data-sign="1" ${st.busy ? 'disabled' : ''}>${st.busy ? 'Signing…' : 'Sign the contract'}</button>
     <p class="hint">Today’s date and time go on it. Once you sign, it can’t be signed again or changed.</p><button class="lnk" data-go="2">Back</button></div>`;
 }
+function coLine(x) { return `<div class="inc">${img(x.pic, x.n)}<div><span class="cotag ${x.k === 'rm' ? 'rm' : ''}">${x.k === 'rm' ? 'TAKE OUT' : 'ADD'}</span> <b>${esc(x.n)}</b>${x.d ? `<small>${esc(x.d)}</small>` : ''}</div><b class="amt ${x.amt < 0 ? 'minus' : ''}">${x.amt > 0 ? '+' : ''}${usd(x.amt)}</b></div>`; }
+const coSum = (s) => `<dl class="kv"><dt>Contract now</dt><dd>${usd(s.before)}</dd><dt>This change</dt><dd>${s.change > 0 ? '+' : ''}${usd(s.change)}</dd><dt>New contract total</dt><dd>${usd(s.after)}</dd><dt>Finish date</dt><dd>${s.days ? `${esc(fmtDay(s.finish_before) || 'As scheduled')} → ${esc(fmtDay(s.finish_after) || '')} (+${s.days} work day${s.days === 1 ? '' : 's'})` : 'No change'}</dd></dl>`;
+function coReview() {
+  const s = S();
+  return `<div class="in"><p class="step">Change order #${esc(s.co_no)} · contract #${esc(s.contract_no)}</p><h2>${esc(s.title)}</h2><p class="lt">${esc(s.letter)}</p>
+    <h4>What changes</h4>${(s.lines || []).map(coLine).join('')}
+    <h4>The money and the time</h4>${coSum(s)}
+    <h4>How it’s paid</h4><p class="lt">${esc(s.pay)}</p>
+    <p class="hint">Everything else in your contract stays the same.</p>
+    <button class="cta" data-go="1">Approve and sign</button></div>`;
+}
+function coSign() {
+  return `<div class="in"><p class="step">Sign the change order</p>
+    <div class="tot"><span>New contract total</span><b>${usd(S().after)}</b></div>
+    <label class="fld">Your full name<input id="nm" value="${esc(st.name || S().client?.name || '')}" autocomplete="name" maxlength="120"></label>
+    <p class="hint tight">Sign with your finger:</p>
+    <div class="pad" id="sigPad"><canvas aria-label="Sign here"></canvas><span class="x" aria-hidden="true">✕</span><span class="ln"></span><button class="clr" data-clr="sigPad">Clear</button></div>
+    <label class="chk"><input type="checkbox" id="ok" ${st.consent ? 'checked' : ''}><span>I agree to sign this change order electronically, and that my electronic signature counts the same as signing on paper.</span></label>
+    ${st.err ? `<p class="err" role="alert">${esc(st.err)}</p>` : ''}
+    <button class="cta" data-sign="1" ${st.busy ? 'disabled' : ''}>${st.busy ? 'Signing…' : 'Sign the change order'}</button><button class="lnk" data-go="0">Back</button></div>`;
+}
+function coSignedPage() {
+  const g = P.signed, s = S(), first = String(g.name || '').split(' ')[0];
+  return `<div class="in center"><div class="okc" aria-hidden="true">✓</div><h2>${P.state === 'done' ? 'All set' : 'Thank you'}${first ? ', ' + esc(first) : ''}!</h2>
+    <p class="lt">You signed change order #${esc(s.co_no)} on ${esc(fmtAt(g.at))}.${P.state === 'done' ? ' Redone signed too.' : ' Redone signs next, then your copy shows up here.'}</p>
+    <div class="left">${okUrl(g.pdf) ? `<a class="att" href="${esc(g.pdf)}" target="_blank" rel="noopener noreferrer"><i>PDF</i><span><b>Your signed change order</b><small>Tap to open or save</small></span></a>` : `<div class="att"><i>PDF</i><span><b>Your signed change order</b><small>${P.state === 'done' ? 'Being prepared. Check back in a few minutes.' : 'Ready after Redone signs'}</small></span></div>`}
+    ${coSum(s)}</div></div>`;
+}
 function signedPage() {
+  if (isCo()) return coSignedPage();
   const g = P.signed, s = S(), first = String(g.name || '').split(' ')[0];
   const ad = (s.addons || []).filter((a) => (g.addons || []).includes(a.id));
   const m = { ...money(ad), total: Number(g.total), dep: Number(g.deposit) };
@@ -125,6 +156,7 @@ function signedPage() {
     <div class="law"><b>Next:</b> ${esc(s.sales?.name || 'Your salesperson')} will call you about the ${usd(m.dep)} down payment and the start date.</div></div></div>`;
 }
 const PAGES = [proposal, contract, initials, sign];
+const pages = () => (isCo() ? [coReview, coSign] : PAGES);
 
 function draw() {
   header();
@@ -133,9 +165,9 @@ function draw() {
   if (P.state === 'missing') { app.innerHTML = `<div class="msg"><h1>This link doesn’t work</h1><p>It may have been replaced by a newer one. Please ask your salesperson to send it again.</p></div>`; return; }
   if (P.state === 'expired') { const s = P.sales || {}; app.innerHTML = `<div class="msg"><h1>This link has expired</h1><p>Please ask ${esc(s.name || 'your salesperson')} for a new one${digits(s.phone) ? ` at <a href="tel:${esc(digits(s.phone))}">${esc(s.phone)}</a>` : ''}.</p></div>`; return; }
   if (P.state === 'signed' || P.state === 'done') { app.innerHTML = signedPage() + foot(); return; }
-  app.innerHTML = PAGES[st.step]() + foot();
-  if (st.step === 2 && !st.iniImg) pad('iniPad');
-  if (st.step === 3) pad('sigPad');
+  app.innerHTML = pages()[st.step]() + foot();
+  if (!isCo() && st.step === 2 && !st.iniImg) pad('iniPad');
+  if ((isCo() && st.step === 1) || (!isCo() && st.step === 3)) pad('sigPad');
 }
 const foot = () => `<p class="foot">${esc(S()?.company?.name || 'Redone Remodeling & Building Inc')} · License ${esc(S()?.company?.license || '')}</p>`;
 function go(n) { st.step = n; st.err = ''; draw(); window.scrollTo(0, 0); }
@@ -176,8 +208,8 @@ async function signIt() {
   if (st.err) return draw();
   st.busy = true; draw();
   try {
-    await rpc('client_sign', { t: TOKEN, b: { v: S().v, consent: true, name: st.name, sig, initials: st.iniImg, age65: st.age65, arb: !!st.ini.arb, ini: { copy: !!st.ini.copy, age: !!st.ini.age, cancel: !!st.ini.cancel }, addons: chosen().map((a) => a.id) } });
-    P = await rpc('client_proposal', { t: TOKEN }); st.busy = false; st.step = 4; draw(); window.scrollTo(0, 0);
+    await rpc('client_sign', { t: TOKEN, b: isCo() ? { v: S().v, consent: true, name: st.name, sig } : { v: S().v, consent: true, name: st.name, sig, initials: st.iniImg, age65: st.age65, arb: !!st.ini.arb, ini: { copy: !!st.ini.copy, age: !!st.ini.age, cancel: !!st.ini.cancel }, addons: chosen().map((a) => a.id) } });
+    P = await rpc('client_proposal', { t: TOKEN }); st.busy = false; st.step = isCo() ? 2 : 4; draw(); window.scrollTo(0, 0);
   } catch (e) {
     st.busy = false; st.err = e.message;
     if (/updated/.test(e.message)) { P = await rpc('client_proposal', { t: TOKEN }).catch(() => P); st.step = 0; st.err = ''; draw(); alert(e.message); return; }
