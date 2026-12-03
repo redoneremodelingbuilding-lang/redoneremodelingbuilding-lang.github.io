@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Remodex · QuickBooks</title>
+<style>body{margin:0;display:grid;place-items:center;min-height:100vh;background:#1d1d1f;color:#e5e5ea;font:16px -apple-system,Helvetica,Arial,sans-serif;text-align:center}main{max-width:460px;padding:24px}b.l{letter-spacing:.06em;color:#fff}p{color:#aeaeb2;line-height:1.5}a{color:#c9a24a}a.go{display:inline-block;margin-top:8px;padding:12px 18px;border-radius:12px;background:#c9a24a;color:#1d1d1f;font-weight:700;text-decoration:none}</style></head>
+<body><main><b class="l">REDONE</b><br><small>Remodeling &amp; Building · Remodex</small>
+<div id="msg"><p>Remodex is Redone Remodeling &amp; Building’s own office app. It connects to the company’s QuickBooks from the office Mac.</p><p>To connect or disconnect QuickBooks, open the File Room on the office Mac › People › QuickBooks.</p></div>
+<p><small><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></small></p></main>
+<script>
+// QuickBooks sends you here after you pick the company (Intuit needs an https address). The office Mac finishes the
+// connection: this page hands QuickBooks' answer to it, on this computer only (localhost), and nowhere else.
+(function () {
+  var q = new URLSearchParams(location.search), out = new URLSearchParams(), ok = /^[A-Za-z0-9._~+\/=-]{1,2000}$/;
+  ['code', 'state', 'realmId', 'error'].forEach(function (k) { var v = q.get(k); if (v && ok.test(v)) out.set(k, v); });
+  if (!out.has('state') || !(out.has('code') || out.has('error'))) return;
+  var to = 'http://localhost:4848/api/qb/callback?' + out.toString();
+  document.getElementById('msg').innerHTML = '<p>Finishing the QuickBooks connection on the office Mac…</p><p>If nothing happens, this isn’t the office Mac, or the File Room isn’t running there. Open it there and press “Connect QuickBooks” again.</p><a class="go" id="go">Finish on the office Mac</a>';
+  document.getElementById('go').href = to;
+  location.replace(to);
+})();
+</script></body></html>

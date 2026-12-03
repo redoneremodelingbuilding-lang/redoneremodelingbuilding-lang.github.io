@@ -192,11 +192,14 @@ function invoicePage() {
 function payHTML(pi, left, payee, mail) {
   const ways = Array.isArray(P.ways) && P.ways.length ? P.ways : ['bank', 'card', 'zelle', 'check'], L = P.links || {}, on = P.online || null;
   const safe = (u) => (/^https:\/\/[a-z0-9.-]+\.stripe\.com\//i.test(u || '') ? u : '');
-  const bank = ways.includes('bank') && safe(L.bank), card = ways.includes('card') && safe(L.card);
+  // QuickBooks' own pay page (cloud update 26), when Ron picked QuickBooks for the "Pay online" buttons: one button.
+  const qb = (ways.includes('bank') || ways.includes('card')) && /^https:\/\/([a-z0-9-]+\.)*intuit\.com\//i.test(L.qb || '') ? L.qb : '';
+  const bank = !qb && ways.includes('bank') && safe(L.bank), card = !qb && ways.includes('card') && safe(L.card);
   const zelle = ways.includes('zelle') && pi.zelle, check = ways.includes('check');
   let online = '';
   if (on?.state === 'pending') online = `<div class="howbox wait noprint"><b>Your bank payment is on the way</b>${usd2(on.amt)} from your bank account, started ${esc(fmtDay(on.at))}. It takes about 4 business days to clear; this page shows Paid when it does. Nothing more to do.</div>`;
-  else if (bank || card) online = `${on?.state === 'failed' ? `<div class="howbox bad noprint"><b>Your bank payment didn’t go through</b>The ${usd2(on.amt)} payment started ${esc(fmtDay(on.at))} was sent back by your bank. You can try again below, or pay another way.</div>` : ''}<h4 class="noprint">Pay online</h4>
+  else if (qb || bank || card) online = `${on?.state === 'failed' ? `<div class="howbox bad noprint"><b>Your bank payment didn’t go through</b>The ${usd2(on.amt)} payment started ${esc(fmtDay(on.at))} was sent back by your bank. You can try again below, or pay another way.</div>` : ''}<h4 class="noprint">Pay online</h4>
+    ${qb ? `<a class="cta paylink noprint" href="${esc(qb)}" rel="noopener">${ways.includes('bank') && ways.includes('card') ? 'Pay online: bank or card' : ways.includes('bank') ? 'Pay from your bank account' : 'Pay by card'}</a><p class="hint paynote noprint">Secure, by QuickBooks (Intuit).</p>` : ''}
     ${bank ? `<a class="cta paylink noprint" href="${esc(bank)}" rel="noopener">Pay from your bank account</a><p class="hint paynote noprint">Secure, by Stripe. Takes about 4 business days to clear.</p>` : ''}
     ${card ? `<a class="cta ${bank ? 'dark ' : ''}paylink noprint" href="${esc(card)}" rel="noopener">Pay by card</a><p class="hint paynote noprint">Secure, by Stripe.</p>` : ''}`;
   const other = `${zelle ? `<div class="howbox"><b>Zelle</b>Send ${usd2(left)} to <span class="sel">${esc(pi.zelle)}</span> (${esc(payee)}). Put “Invoice ${esc(P.no)}” in the memo.</div>` : ''}
