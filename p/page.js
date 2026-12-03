@@ -1,6 +1,8 @@
 // Redone's client page: a client opens the private link from their salesperson, reads the proposal, picks add-ons,
 // checks the 203 contract, initials, and signs, once. It talks only to two cloud functions (client_proposal and
 // client_sign) with the link's code; it needs no sign-in and keeps nothing on the phone.
+// An invoice link (#inv=…, cloud update 24) opens the invoice instead: what's owed, what it's for and how to pay
+// (client_invoice only).
 'use strict';
 const CFG = window.PAGE || {};
 const $ = (s, r = document) => r.querySelector(s);
@@ -12,6 +14,8 @@ const digits = (p) => String(p || '').replace(/[^\d+]/g, '');
 const fmtDay = (d) => { if (!d) return ''; const x = /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(d + 'T12:00:00') : new Date(d); return isNaN(x) ? String(d) : x.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
 const fmtAt = (d) => new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 const TOKEN = decodeURIComponent((location.hash || '').replace(/^#(t=)?/, '')).trim();
+const INVT = /^#inv=/.test(location.hash || '') ? decodeURIComponent(location.hash.slice(5)).trim() : ''; // an invoice link
+const usd2 = (n) => (Math.round(Number(n || 0) * 100) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 const STEPS = ['Proposal', 'Contract', 'Initials', 'Sign', 'Done'];
 const isCo = () => P?.snap?.type === 'co'; // a change order: review, sign, done
 const steps = () => (isCo() ? ['Review', 'Sign', 'Done'] : STEPS);
@@ -54,7 +58,7 @@ function cancelBy(at, days) { // midnight of the 3rd (or 5th, 65 and over) busin
 function header() {
   const s = P?.snap?.sales || P?.sales || {}, ph = digits(s.phone || P?.snap?.company?.phone);
   $('#call').innerHTML = ph ? `<a href="tel:${esc(ph)}" aria-label="Call ${esc(s.name || 'Redone')}">Call</a><a href="sms:${esc(ph)}" aria-label="Text ${esc(s.name || 'Redone')}">Text</a>` : '';
-  const pr = $('#prog'); pr.hidden = P?.state !== 'open';
+  const pr = $('#prog'); pr.hidden = !!INVT || P?.state !== 'open';
   pr.innerHTML = steps().map((x, i) => `<i class="${i <= st.step ? 'on' : ''}" title="${x}"></i>`).join('');
 }
 function proposal() {
@@ -169,6 +173,30 @@ function draw() {
   if (!isCo() && st.step === 2 && !st.iniImg) pad('iniPad');
   if ((isCo() && st.step === 1) || (!isCo() && st.step === 3)) pad('sigPad');
 }
+// ---------- an invoice (update 24): what's owed, what it's for, and how to pay ----------
+function invoicePage() {
+  const s = P.snap || {}, pi = (P.pay && typeof P.pay === 'object') ? P.pay : {}, first = s.client?.first || '';
+  const left = Math.max(0, Math.round((Number(P.amount) - Number(P.paid)) * 100) / 100), paid = P.state === 'paid';
+  const payee = pi.payee || s.company?.name || 'Redone Remodeling & Building Inc', mail = pi.mail || [s.company?.street, s.company?.city].filter(Boolean).join(', ');
+  const cos = (s.cos || []).map((c) => `change order #${c.no}`).join(', '), place = [s.client?.street, s.client?.city].filter(Boolean).join(', ');
+  return `<div class="in"><p class="step">Invoice #${esc(P.no)}</p><h2>${esc(P.title)}</h2>
+    ${P.note ? `<p class="lt">${first ? `Hi ${esc(first)}, ` : ''}${esc(P.note)}</p>` : ''}
+    ${paid ? `<div class="tot ok"><span>Paid in full</span><b>✓ ${usd2(P.amount)}</b></div><p class="lt mt">Thank you${first ? ', ' + esc(first) : ''}! Nothing is owed on this invoice.</p>` : `<div class="tot"><span>Amount due</span><b>${usd2(left)}</b></div>`}
+    <h4>Details</h4><dl class="kv"><dt>For</dt><dd>${esc(s.row || P.title)}${cos ? ` (with ${esc(cos)})` : ''}</dd>${place ? `<dt>Project</dt><dd>${esc(place)}</dd>` : ''}${s.contract_no ? `<dt>Contract</dt><dd>#${esc(s.contract_no)}${Number(s.contract_total) > 0 ? ` · ${usd(s.contract_total)}${(s.cos || []).length ? ' with change orders' : ''}` : ''}</dd>` : ''}<dt>This invoice</dt><dd>${usd2(P.amount)}</dd>${Number(P.paid) > 0 ? `<dt>Paid on it</dt><dd>${usd2(P.paid)}</dd>` : ''}<dt>Due</dt><dd>${P.due ? esc(fmtDay(P.due)) : 'On receipt'}</dd>${P.sent_at ? `<dt>Sent</dt><dd>${esc(fmtDay(P.sent_at))}</dd>` : ''}</dl>
+    ${paid ? '' : `<h4>How to pay</h4>
+    ${pi.zelle ? `<div class="howbox"><b>Zelle</b>Send ${usd2(left)} to <span class="sel">${esc(pi.zelle)}</span> (${esc(payee)}). Put “Invoice ${esc(P.no)}” in the memo.</div>` : ''}
+    <div class="howbox"><b>Check</b>Payable to ${esc(payee)}, with “Invoice ${esc(P.no)}” in the memo. Hand it to your project manager${mail ? `, or mail it to ${esc(mail)}` : ''}.</div>
+    ${pi.note ? `<p class="hint">${esc(pi.note)}</p>` : ''}`}
+    <button class="cta dark noprint" data-print="1">Print or save as PDF</button></div>`;
+}
+function drawInv() {
+  header();
+  const app = $('#app');
+  if (!P || P.state === 'missing') { app.innerHTML = '<div class="msg"><h1>This link doesn’t work</h1><p>Please ask Redone to send your invoice again.</p></div>'; return; }
+  if (P.state === 'void') { app.innerHTML = '<div class="msg"><h1>This invoice was cancelled</h1><p>Nothing is owed on it. If Redone sent you a newer one, please use that link.</p></div>'; return; }
+  document.title = `Invoice #${P.no} · Redone Remodeling & Building`;
+  app.innerHTML = invoicePage() + foot();
+}
 const foot = () => `<p class="foot">${esc(S()?.company?.name || 'Redone Remodeling & Building Inc')} · License ${esc(S()?.company?.license || '')}</p>`;
 function go(n) { st.step = n; st.err = ''; draw(); window.scrollTo(0, 0); }
 
@@ -221,6 +249,7 @@ document.addEventListener('click', (e) => {
   const t = e.target.closest('button'); if (!t) return;
   const d = t.dataset;
   if (d.reload) return location.reload();
+  if (d.print) return window.print();
   if (d.go !== undefined) return go(Number(d.go));
   if (d.clr) { const p = pads[d.clr]; if (p) { p.c.getContext('2d').clearRect(0, 0, p.c.width, p.c.height); p.n = 0; } return; }
   if (d.adopt) { const im = padImage('iniPad'); if (!im) return alert('Please draw your initials in the box first.'); st.iniImg = im; return draw(); }
@@ -232,6 +261,15 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => { if (e.target.dataset.add) { st.add[e.target.dataset.add] = e.target.checked; draw(); } });
 
 (async () => {
+  if (INVT) { // an invoice
+    document.title = 'Your invoice · Redone Remodeling & Building';
+    $('#app').innerHTML = '<p class="load">Opening your invoice…</p>';
+    if (!CFG.url) { P = { state: 'missing' }; return drawInv(); }
+    try { P = await rpc('client_invoice', { t: INVT }); }
+    catch (e) { $('#app').innerHTML = `<div class="msg"><h1>We couldn’t open your invoice</h1><p>${esc(e.message)}</p><button class="cta dark" data-reload="1">Try again</button></div>`; return; }
+    if (!P || !P.state) P = { state: 'missing' };
+    return drawInv();
+  }
   if (!CFG.url || !TOKEN) { P = { state: 'missing' }; return draw(); }
   try { P = await rpc('client_proposal', { t: TOKEN }); }
   catch (e) { $('#app').innerHTML = `<div class="msg"><h1>We couldn’t open your proposal</h1><p>${esc(e.message)}</p><button class="cta dark" data-reload="1">Try again</button></div>`; return; }
