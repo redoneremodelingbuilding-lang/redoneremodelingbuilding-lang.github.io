@@ -182,12 +182,27 @@ function invoicePage() {
   return `<div class="in"><p class="step">Invoice #${esc(P.no)}</p><h2>${esc(P.title)}</h2>
     ${P.note ? `<p class="lt">${first ? `Hi ${esc(first)}, ` : ''}${esc(P.note)}</p>` : ''}
     ${paid ? `<div class="tot ok"><span>Paid in full</span><b>✓ ${usd2(P.amount)}</b></div><p class="lt mt">Thank you${first ? ', ' + esc(first) : ''}! Nothing is owed on this invoice.</p>` : `<div class="tot"><span>Amount due</span><b>${usd2(left)}</b></div>`}
+    ${paid ? '' : payHTML(pi, left, payee, mail)}
     <h4>Details</h4><dl class="kv"><dt>For</dt><dd>${esc(s.row || P.title)}${cos ? ` (with ${esc(cos)})` : ''}</dd>${place ? `<dt>Project</dt><dd>${esc(place)}</dd>` : ''}${s.contract_no ? `<dt>Contract</dt><dd>#${esc(s.contract_no)}${Number(s.contract_total) > 0 ? ` · ${usd(s.contract_total)}${(s.cos || []).length ? ' with change orders' : ''}` : ''}</dd>` : ''}<dt>This invoice</dt><dd>${usd2(P.amount)}</dd>${Number(P.paid) > 0 ? `<dt>Paid on it</dt><dd>${usd2(P.paid)}</dd>` : ''}<dt>Due</dt><dd>${P.due ? esc(fmtDay(P.due)) : 'On receipt'}</dd>${P.sent_at ? `<dt>Sent</dt><dd>${esc(fmtDay(P.sent_at))}</dd>` : ''}</dl>
-    ${paid ? '' : `<h4>How to pay</h4>
-    ${pi.zelle ? `<div class="howbox"><b>Zelle</b>Send ${usd2(left)} to <span class="sel">${esc(pi.zelle)}</span> (${esc(payee)}). Put “Invoice ${esc(P.no)}” in the memo.</div>` : ''}
-    <div class="howbox"><b>Check</b>Payable to ${esc(payee)}, with “Invoice ${esc(P.no)}” in the memo. Hand it to your project manager${mail ? `, or mail it to ${esc(mail)}` : ''}.</div>
-    ${pi.note ? `<p class="hint">${esc(pi.note)}</p>` : ''}`}
     <button class="cta dark noprint" data-print="1">Print or save as PDF</button></div>`;
+}
+// How to pay (cloud update 25): Pay online first (Stripe's secure page; the client never types card or bank numbers
+// here), then Zelle and check. Only the ways Ron allowed on this invoice show. A bank payment that's on its way hides
+// the buttons, so it isn't paid twice.
+function payHTML(pi, left, payee, mail) {
+  const ways = Array.isArray(P.ways) && P.ways.length ? P.ways : ['bank', 'card', 'zelle', 'check'], L = P.links || {}, on = P.online || null;
+  const safe = (u) => (/^https:\/\/[a-z0-9.-]+\.stripe\.com\//i.test(u || '') ? u : '');
+  const bank = ways.includes('bank') && safe(L.bank), card = ways.includes('card') && safe(L.card);
+  const zelle = ways.includes('zelle') && pi.zelle, check = ways.includes('check');
+  let online = '';
+  if (on?.state === 'pending') online = `<div class="howbox wait noprint"><b>Your bank payment is on the way</b>${usd2(on.amt)} from your bank account, started ${esc(fmtDay(on.at))}. It takes about 4 business days to clear; this page shows Paid when it does. Nothing more to do.</div>`;
+  else if (bank || card) online = `${on?.state === 'failed' ? `<div class="howbox bad noprint"><b>Your bank payment didn’t go through</b>The ${usd2(on.amt)} payment started ${esc(fmtDay(on.at))} was sent back by your bank. You can try again below, or pay another way.</div>` : ''}<h4 class="noprint">Pay online</h4>
+    ${bank ? `<a class="cta paylink noprint" href="${esc(bank)}" rel="noopener">Pay from your bank account</a><p class="hint paynote noprint">Secure, by Stripe. Takes about 4 business days to clear.</p>` : ''}
+    ${card ? `<a class="cta ${bank ? 'dark ' : ''}paylink noprint" href="${esc(card)}" rel="noopener">Pay by card</a><p class="hint paynote noprint">Secure, by Stripe.</p>` : ''}`;
+  const other = `${zelle ? `<div class="howbox"><b>Zelle</b>Send ${usd2(left)} to <span class="sel">${esc(pi.zelle)}</span> (${esc(payee)}). Put “Invoice ${esc(P.no)}” in the memo.</div>` : ''}
+    ${check || !zelle ? `<div class="howbox"><b>Check</b>Payable to ${esc(payee)}, with “Invoice ${esc(P.no)}” in the memo. Hand it to your project manager${mail ? `, or mail it to ${esc(mail)}` : ''}.</div>` : ''}`;
+  if (on?.state === 'pending') return online; // it's being paid: no other ways, so it isn't paid twice
+  return `${online}<h4>${online ? 'Or' : 'How to pay'}</h4>${other}${pi.note ? `<p class="hint">${esc(pi.note)}</p>` : ''}`;
 }
 function drawInv() {
   header();

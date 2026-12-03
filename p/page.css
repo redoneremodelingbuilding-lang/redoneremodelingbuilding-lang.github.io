@@ -109,3 +109,7 @@ details.nt p { margin: 8px 0 0; color: #3a3a3c; }
 .howbox .sel { font-weight: 700; -webkit-user-select: all; user-select: all; }
 @media print { .ch, .prog, .noprint { display: none !important; } body { background: #fff; } .tot { color: #1d1d1f; background: #fff; box-shadow: inset 0 0 0 2px #1d1d1f; } .tot b, .tot span { color: #1d1d1f; } }
 .lt.mt { margin-top: 14px; }
+a.cta.paylink { margin-top: 10px; text-decoration: none; }
+.paynote { margin: 6px 2px 12px; text-align: center; }
+.howbox.wait { background: #fff6e0; box-shadow: inset 0 0 0 1px #f0dca8; color: #6b5112; }
+.howbox.bad { background: #fdecea; box-shadow: inset 0 0 0 1px #f3c4bf; color: #8a2a21; }
