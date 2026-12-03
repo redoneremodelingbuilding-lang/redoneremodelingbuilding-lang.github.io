@@ -114,3 +114,6 @@ a.cta.beam { background: #fff; color: #1d1d1f; box-shadow: inset 0 0 0 2px #1d1d
 .paynote { margin: 6px 2px 12px; text-align: center; }
 .howbox.wait { background: #fff6e0; box-shadow: inset 0 0 0 1px #f0dca8; color: #6b5112; }
 .howbox.bad { background: #fdecea; box-shadow: inset 0 0 0 1px #f3c4bf; color: #8a2a21; }
+a.cta.svc { background: #fff; color: #1d1d1f; box-shadow: inset 0 0 0 2px #1d1d1f; } /* a payment service Ron added (update 28) */
+.howbox.fin { margin-top: 14px; }
+.howbox.fin a.cta { margin: 10px 0 0; }

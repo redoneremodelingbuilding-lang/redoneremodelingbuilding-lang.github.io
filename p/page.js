@@ -198,17 +198,24 @@ function payHTML(pi, left, payee, mail) {
   const qb = !beam && (ways.includes('bank') || ways.includes('card')) && /^https:\/\/([a-z0-9-]+\.)*intuit\.com\//i.test(L.qb || '') ? L.qb : '';
   const bank = !beam && !qb && ways.includes('bank') && safe(L.bank), card = !beam && !qb && ways.includes('card') && safe(L.card);
   const zelle = ways.includes('zelle') && pi.zelle, check = ways.includes('check');
+  // Payment services Ron added (cloud update 28): "Pay with PayPal" beside the other buttons; financing as its own box.
+  const svcs = Object.values(L.svc && typeof L.svc === 'object' ? L.svc : {}).filter((x) => x && /^https:\/\/[a-z0-9.-]+(\/|$)/i.test(x.url || '') && x.n);
+  const note = (n) => { const sv = (Array.isArray(pi.services) ? pi.services : []).find((y) => y && y.n === n); return sv?.note ? String(sv.note) : ''; };
+  const svPay = svcs.filter((x) => x.kind !== 'finance'), svFin = svcs.filter((x) => x.kind === 'finance');
+  const svBtns = svPay.map((x) => `<a class="cta svc paylink noprint" href="${esc(x.url)}" rel="noopener">Pay with ${esc(x.n)}</a><p class="hint paynote noprint">${note(x.n) ? esc(note(x.n)) + ' · ' : ''}On ${esc(x.n)}’s secure page.</p>`).join('');
+  const fin = svFin.map((x) => `<div class="howbox fin noprint"><b>Pay over time</b>${note(x.n) ? esc(note(x.n)) + '. ' : ''}You can apply for financing with ${esc(x.n)}, on ${esc(x.n)}’s secure page.<a class="cta svc paylink" href="${esc(x.url)}" rel="noopener">See financing options with ${esc(x.n)}</a></div>`).join('');
   let online = '';
   if (on?.state === 'pending') online = `<div class="howbox wait noprint"><b>Your bank payment is on the way</b>${usd2(on.amt)} from your bank account, started ${esc(fmtDay(on.at))}. It takes about 4 business days to clear; this page shows Paid when it does. Nothing more to do.</div>`;
-  else if (beam || qb || bank || card) online = `${on?.state === 'failed' ? `<div class="howbox bad noprint"><b>Your bank payment didn’t go through</b>The ${usd2(on.amt)} payment started ${esc(fmtDay(on.at))} was sent back by your bank. You can try again below, or pay another way.</div>` : ''}<h4 class="noprint">Pay online</h4>
+  else if (beam || qb || bank || card || svPay.length) online = `${on?.state === 'failed' ? `<div class="howbox bad noprint"><b>Your bank payment didn’t go through</b>The ${usd2(on.amt)} payment started ${esc(fmtDay(on.at))} was sent back by your bank. You can try again below, or pay another way.</div>` : ''}<h4 class="noprint">Pay online</h4>
     ${beam ? `<a class="cta beam paylink noprint" href="${esc(beam)}" rel="noopener">Pay with Beam</a><p class="hint paynote noprint">Bank account or card, on Beam’s secure page.</p>` : ''}
     ${qb ? `<a class="cta paylink noprint" href="${esc(qb)}" rel="noopener">${ways.includes('bank') && ways.includes('card') ? 'Pay online: bank or card' : ways.includes('bank') ? 'Pay from your bank account' : 'Pay by card'}</a><p class="hint paynote noprint">Secure, by QuickBooks (Intuit).</p>` : ''}
     ${bank ? `<a class="cta paylink noprint" href="${esc(bank)}" rel="noopener">Pay from your bank account</a><p class="hint paynote noprint">Secure, by Stripe. Takes about 4 business days to clear.</p>` : ''}
-    ${card ? `<a class="cta ${bank ? 'dark ' : ''}paylink noprint" href="${esc(card)}" rel="noopener">Pay by card</a><p class="hint paynote noprint">Secure, by Stripe.</p>` : ''}`;
+    ${card ? `<a class="cta ${bank ? 'dark ' : ''}paylink noprint" href="${esc(card)}" rel="noopener">Pay by card</a><p class="hint paynote noprint">Secure, by Stripe.</p>` : ''}
+    ${svBtns}`;
   const other = `${zelle ? `<div class="howbox"><b>Zelle</b>Send ${usd2(left)} to <span class="sel">${esc(pi.zelle)}</span> (${esc(payee)}). Put “Invoice ${esc(P.no)}” in the memo.</div>` : ''}
     ${check || !zelle ? `<div class="howbox"><b>Check</b>Payable to ${esc(payee)}, with “Invoice ${esc(P.no)}” in the memo. Hand it to your project manager${mail ? `, or mail it to ${esc(mail)}` : ''}.</div>` : ''}`;
   if (on?.state === 'pending') return online; // it's being paid: no other ways, so it isn't paid twice
-  return `${online}<h4>${online ? 'Or' : 'How to pay'}</h4>${other}${pi.note ? `<p class="hint">${esc(pi.note)}</p>` : ''}`;
+  return `${online}<h4>${online ? 'Or' : 'How to pay'}</h4>${other}${pi.note ? `<p class="hint">${esc(pi.note)}</p>` : ''}${fin}`;
 }
 function drawInv() {
   header();
